@@ -1,0 +1,53 @@
+name: Build OpenUtau 0.1.542 (Intel macOS)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-macos-x64:
+    runs-on: macos-13 # Intel x86_64 runner (or macos-latest with cross-compile)
+    steps:
+      - name: Checkout OpenUtau 0.1.542 commit
+        uses: actions/checkout@v4
+        with:
+          repository: openutau/OpenUtau
+          ref: master
+          fetch-depth: 0
+
+      - name: Switch to August 4, 2024 commit (0.1.542)
+        run: |
+          COMMIT=$(git rev-list -n 1 --before="2024-08-05" master)
+          echo "Checking out $COMMIT"
+          git checkout "$COMMIT"
+
+      - name: Setup .NET 6.0 (x64)
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '6.0.x'
+          dotnet-architecture: x64
+
+      - name: Install Bazelisk
+        run: |
+          curl -L https://github.com -o /usr/local/bin/bazel
+          chmod +x /usr/local/bin/bazel
+
+      - name: Build libworldline.dylib (x86_64)
+        working-directory: cpp
+        run: bazel build //worldline:worldline --cpu=darwin_x86_64 -c opt
+
+      - name: Restore & Bundle OpenUtau.app (x64)
+        run: |
+          dotnet restore OpenUtau -r osx.10.14-x64
+          dotnet msbuild OpenUtau -t:BundleApp -p:Configuration=Release -p:RuntimeIdentifier=osx.10.14-x64 -p:UseAppHost=true -p:OutputPath=../bin/osx-x64/
+          cp OpenUtau/Assets/OpenUtau.icns bin/osx-x64/publish/OpenUtau.app/Contents/Resources/
+          cp cpp/bazel-bin/worldline/libworldline.dylib bin/osx-x64/publish/OpenUtau.app/Contents/MacOS/
+
+      - name: Zip OpenUtau.app
+        working-directory: bin/osx-x64/publish
+        run: ditto -c -k --sequesterRsrc --keepParent OpenUtau.app ../../../OpenUtau-0.1.542-osx-x64.zip
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenUtau-0.1.542-osx-x64
+          path: OpenUtau-0.1.542-osx-x64.zip
