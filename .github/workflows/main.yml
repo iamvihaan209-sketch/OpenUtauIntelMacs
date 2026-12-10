@@ -1,35 +1,31 @@
-name: Build OpenUtau 0.1.542 (Intel macOS)
+name: Build Latest OpenUtau (Intel macOS)
 
 on:
   workflow_dispatch:
 
 jobs:
   build-macos-x64:
-    runs-on: macos-15-intel # Intel x86_64 runner (or macos-latest with cross-compile)
+    runs-on: macos-latest
     steps:
-      - name: Checkout OpenUtau 0.1.542 commit
+      - name: Checkout latest OpenUtau
         uses: actions/checkout@v4
         with:
           repository: openutau/OpenUtau
           ref: master
-          fetch-depth: 0
 
-      - name: Switch to August 4, 2024 commit (0.1.542)
-        run: |
-          COMMIT=$(git rev-list -n 1 --before="2024-08-05" master)
-          echo "Checking out $COMMIT"
-          git checkout "$COMMIT"
-
-      - name: Setup .NET 6.0 (x64)
+      - name: Setup .NET SDKs (x64)
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '6.0.x'
+          dotnet-version: |
+            6.0.x
+            8.0.x
+            10.0.x
           dotnet-architecture: x64
 
       - name: Install Bazelisk
-        run: |
-          curl -L https://github.com -o /usr/local/bin/bazel
-          chmod +x /usr/local/bin/bazel
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+        run: brew install bazelisk
 
       - name: Build libworldline.dylib (x86_64)
         working-directory: cpp
@@ -37,17 +33,19 @@ jobs:
 
       - name: Restore & Bundle OpenUtau.app (x64)
         run: |
-          dotnet restore OpenUtau -r osx.10.14-x64
-          dotnet msbuild OpenUtau -t:BundleApp -p:Configuration=Release -p:RuntimeIdentifier=osx.10.14-x64 -p:UseAppHost=true -p:OutputPath=../bin/osx-x64/
+          dotnet restore OpenUtau -r osx-x64
+          dotnet msbuild OpenUtau -t:BundleApp -p:Configuration=Release -p:RuntimeIdentifier=osx-x64 -p:UseAppHost=true -p:OutputPath=../bin/osx-x64/
           cp OpenUtau/Assets/OpenUtau.icns bin/osx-x64/publish/OpenUtau.app/Contents/Resources/
           cp cpp/bazel-bin/worldline/libworldline.dylib bin/osx-x64/publish/OpenUtau.app/Contents/MacOS/
 
-      - name: Zip OpenUtau.app
+      - name: Ad-hoc Sign & Zip OpenUtau.app
         working-directory: bin/osx-x64/publish
-        run: ditto -c -k --sequesterRsrc --keepParent OpenUtau.app ../../../OpenUtau-0.1.542-osx-x64.zip
+        run: |
+          codesign --force --deep --sign - OpenUtau.app
+          ditto -c -k --sequesterRsrc --keepParent OpenUtau.app ../../../OpenUtau-latest-osx-x64.zip
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: OpenUtau-0.1.542-osx-x64
-          path: OpenUtau-0.1.542-osx-x64.zip
+          name: OpenUtau-latest-osx-x64
+          path: OpenUtau-latest-osx-x64.zip
