@@ -5,7 +5,7 @@ on:
 
 jobs:
   build-macos-x64:
-    runs-on: macos-13 # Intel x86_64 runner (or macos-latest with cross-compile)
+    runs-on: macos-15-intel # Intel x86_64 runner (or macos-latest with cross-compile)
     steps:
       - name: Checkout OpenUtau 0.1.542 commit
         uses: actions/checkout@v4
